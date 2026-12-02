@@ -143,7 +143,7 @@
 
     .difficulty-panel {
       display: grid;
-      grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) auto;
+      grid-template-columns: minmax(0, 1.65fr) minmax(0, 1.15fr) minmax(0, .8fr) auto;
       align-items: end;
       gap: 18px;
       margin-top: 18px;
@@ -381,7 +381,7 @@
     @media (max-width: 850px) {
       .frame { width: calc(100% - 44px); }
       .difficulty-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 13px; }
-      #kickoff { grid-column: 1 / -1; width: 100%; }
+      #kickoff { width: 100%; }
     }
     @media (max-width: 620px) {
       .frame { width: calc(100% - 26px); }
@@ -451,6 +451,10 @@
             <label for="quiz-format">クイズの種類</label>
             <div class="format-select"><select id="quiz-format" name="format"><option value="random">ランダム</option></select></div>
           </div>
+          <div class="settings-field">
+            <label for="quiz-era">年代</label>
+            <div class="format-select"><select id="quiz-era" name="era"><option value="all">全年代</option></select></div>
+          </div>
           <button class="primary" id="kickoff" type="submit"><span class="play" aria-hidden="true"></span>キックオフ</button>
           <p class="selection-error" id="selection-error" role="status" hidden></p>
         </form>
@@ -490,9 +494,9 @@
     <footer>非公式ファンクイズ</footer>
   </div>
   <dialog id="help-dialog" aria-labelledby="help-title"><h2 id="help-title">遊び方</h2>
-    <p>「ランダム」では7種類を混ぜて出題します。</p>
+    <p>「ランダム」では7種類を混ぜて出題します。年代を選ぶと、その年代にJクラブに在籍した選手が対象になります。</p>
     <ul>
-      <li><strong>選手当て</strong>　経歴から選手を当てます。ヒントは初級では12秒ごと、中級以上では6秒ごとに増えます。ボタンでも追加できます。</li>
+      <li><strong>選手当て</strong>　経歴から選手を当てます。無料ヒントは初級で12秒、中級・上級で6秒後に自動表示。全選手は6秒ごとにヒントが表示されます。</li>
       <li><strong>経歴穴埋め</strong>　経歴の空欄に入るクラブを当てます。</li>
       <li><strong>共通クラブ</strong>　2人の選手が同じ時期に在籍したJクラブを、2人の経歴から当てます。</li>
       <li><strong>所属順</strong>　3クラブを在籍した順に並べた選択肢を選びます。</li>
@@ -500,7 +504,7 @@
       <li><strong>Jリーグデビュー</strong>　選手がJ1・J2・J3のリーグ戦に初出場したクラブを当てます。</li>
       <li><strong>実績くらべ</strong>　選手4人のうち、リーグ戦の通算出場数や得点数が最も多い選手を当てます。</li>
     </ul>
-    <p>正解はヒントの表示に応じて3・2・1点、不正解は0点です。ヒントを使い切った後も回答できます。</p>
+    <p>初級〜上級は最初のヒントが無料です。追加ヒントを使うと、正解は3点から2点、1点に変わります。不正解は0点です。</p>
     <form method="dialog" class="dialog-actions"><button class="primary">閉じる</button></form>
   </dialog>
   <dialog id="leave-dialog" aria-labelledby="leave-title"><h2 id="leave-title">出題設定に戻りますか？</h2><p>ここまでの回答はリセットされます。</p><div class="dialog-actions"><button type="button" class="primary" id="continue">クイズを続ける</button><button type="button" class="plain" id="confirm-leave">出題設定に戻る</button></div></dialog>
@@ -437005,6 +437009,11 @@
       }))]));
     const debutRecords = JSON.parse(document.getElementById("player-debuts").textContent);
     const careerYears = period => (period.match(/\d{4}/g) ?? []).map(Number);
+    function recordedYears(period, player) {
+      const [first, last = first] = careerYears(period);
+      const confirmed = period.endsWith("–") ? careerYears(player.careerAsOf ?? "")[0] : undefined;
+      return [first, Math.max(last, confirmed ?? last)];
+    }
     const clubsForChoices = new Map();
     const clubsInPlayerNames = new Set([
       "札幌", "山形", "水戸", "大宮", "浦和", "柏", "川崎", "横浜FM", "東京V", "市原", "湘南", "清水", "磐田", "新潟", "甲府",
@@ -437056,6 +437065,13 @@
     const MAX_SCORE = ROUND_SIZE * CLUE_STAGES;
     const byId = id => document.getElementById(id);
     const difficulties = ["初級", "中級", "上級", "全選手"];
+    const eras = {
+      all: { name: "全年代" },
+      1990: { name: "1990年代", first: 1993, last: 1999 },
+      2000: { name: "2000年代", first: 2000, last: 2009 },
+      2010: { name: "2010年代", first: 2010, last: 2019 },
+      2020: { name: "2020年代", first: 2020, last: 2029 },
+    };
     const quizTypes = {
       player: "選手当て",
       fill: "経歴穴埋め",
@@ -437077,7 +437093,7 @@
       const stats = player.stats;
       const league = stats?.j ?? [];
       const caps = stats?.japan?.[0] ?? 0;
-      if (caps >= 10 || league[0]?.[0] >= 350) return 0;
+      if (caps >= 20 || league[0]?.[0] >= 400) return 0;
       const total = league.reduce((sum, totals) => sum + (totals?.[0] ?? 0), 0);
       let leagueAward = false;
       for (const award of stats?.awards ?? []) {
@@ -437098,8 +437114,8 @@
         }));
         if (year < 1999 || (divisions.size === 1 && divisions.has("J1"))) return 0;
       }
-      if (caps > 0 || leagueAward || total >= 150) return 1;
-      if (total >= 50) return 2;
+      if (caps > 0 || leagueAward || league[0]?.[0] >= 150 || total >= 250) return 1;
+      if (total >= 100) return 2;
       return 3;
     }
 
@@ -437115,7 +437131,7 @@
       for (const [period, name, label] of player.career) {
         const id = clubInfo.get(quizClubKey(name))?.id ?? quizClubKey(name);
         const spells = clubs.get(id) ?? [];
-        const [first, last = first] = careerYears(period);
+        const [first, last] = recordedYears(period, player);
         spells.push({ period, first, last, name: clubLabel(label || name) });
         clubs.set(id, spells);
       }
@@ -437130,11 +437146,13 @@
 
     let selected = 0;
     let roundFormat = "random";
+    let roundEra = "all";
     let round = [];
     let cursor = 0;
     let answers = [];
     let screen = "home";
     let stage = 1;
+    let freeHintUsed = false;
     let timer = null;
     let deadline = 0;
     let remaining = 0;
@@ -437143,6 +437161,31 @@
     const lastRound = new Map();
     const fillSpellsByPlayer = new Map();
     const clueDuration = () => selected === 0 ? BEGINNER_CLUE_DURATION : CLUE_DURATION;
+    const allowsFreeHint = () => selected < difficulties.length - 1;
+    const historyKey = (level, era) => level + ":" + era;
+    const headingTag = format => [difficulties[selected], roundEra === "all" ? "" : eras[roundEra].name, format].filter(Boolean).join(" ／ ");
+
+    function overlapsEra(first, last, era) {
+      return !era.first || (first <= era.last && era.first <= last);
+    }
+
+    function hasLeagueSpellInEra(id, spells, era) {
+      if (reserveClubIds.has(id)) return spells.some(({ first, last }) => overlapsEra(first, last, era));
+      if (!jLeagueClubIds.has(id)) return false;
+      for (const { first, last } of spells) {
+        for (let year = Math.max(first, era.first); year <= Math.min(last, era.last); year++) {
+          const divisions = clubDivisions.get(year);
+          if (!divisions || divisions.has(id)) return true;
+        }
+      }
+      return false;
+    }
+
+    function eraPool(level, era) {
+      if (!era.first) return difficultyPools[level];
+      return difficultyPools[level].filter(player =>
+        [...careerClubsByPlayer.get(player.id)].some(([id, spells]) => hasLeagueSpellInEra(id, spells, era)));
+    }
 
     function el(tag, className, text) {
       const node = document.createElement(tag);
@@ -437167,9 +437210,9 @@
     }
 
     function updateSelection() {
-      const available = difficultyPools[selected].length >= ROUND_SIZE;
+      const available = eraPool(selected, eras[byId("quiz-era").value]).length >= ROUND_SIZE;
       byId("kickoff").disabled = !available;
-      showSelectionError(available ? "" : "10人以上いる難易度を選んでください。");
+      showSelectionError(available ? "" : "難易度か年代を変えてください。");
     }
 
     function setupDifficulties() {
@@ -437197,31 +437240,34 @@
 
     function startRound() {
       const format = byId("quiz-format").value;
-      const questions = makeRound(selected, lastRound.get(selected) ?? new Set(), format);
+      const era = byId("quiz-era").value;
+      const questions = makeRound(selected, lastRound.get(historyKey(selected, era)) ?? new Set(), format, eras[era]);
       if (questions.length < ROUND_SIZE) {
-        showSelectionError("この設定では10問を作れません。難易度かクイズの種類を変えてください。");
+        showSelectionError("この設定では10問を作れません。年代、難易度、クイズの種類を変えてください。");
         showScreen("home", "home-title");
         return;
       }
       round = questions;
       roundFormat = format;
+      roundEra = era;
       cursor = 0;
       answers = [];
       renderQuestion();
       showScreen("match", "question-title");
     }
 
-    function makeRound(level, previous, format) {
-      const pool = shuffle(difficultyPools[level]);
+    function makeRound(level, previous, format, era) {
+      const pool = shuffle(eraPool(level, era));
+      const eligible = new Set(pool.map(player => player.id));
       const candidates = [...pool.filter(player => !previous.has(player.id)), ...pool.filter(player => previous.has(player.id))];
       const used = new Set();
       const questions = [];
       const makers = {
         player: player => makePlayerQuestion(player, pool),
-        fill: player => makeFillQuestion(player, level),
-        common: player => makeCommonQuestion(player, level, used, previous),
-        order: player => makeOrderQuestion(player, level),
-        pair: player => makeClubPairQuestion(player, level),
+        fill: player => makeFillQuestion(player, level, era),
+        common: player => makeCommonQuestion(player, eligible, used, previous, era),
+        order: player => makeOrderQuestion(player, level, era),
+        pair: player => makeClubPairQuestion(player, eligible, era),
         debut: makeDebutQuestion,
         stats: player => makeStatsQuestion(player, pool, level),
       };
@@ -437315,16 +437361,23 @@
       return choices;
     }
 
-    function makeFillQuestion(player, level) {
+    function makeFillQuestion(player, level, era = eras.all) {
       const { spells, played, playedNames } = fillSpells(player);
       const candidates = shuffle(spells).map(spell => {
         const [first, last = first] = careerYears(player.career[spell.indices[0]][0]);
         return { ...spell, first, last };
       });
       candidates.sort((a, b) => Number(a.indices.length > 1) - Number(b.indices.length > 1));
-      if (level === 0) {
+      if (level <= 1) {
         candidates.sort((a, b) => Number(jLeagueClubIds.has(b.club.id)) - Number(jLeagueClubIds.has(a.club.id)) ||
           (b.last - b.first) - (a.last - a.first));
+      }
+      if (era.first) {
+        const inEra = spell => spell.indices.some(index => {
+          const [first, last] = recordedYears(player.career[index][0], player);
+          return overlapsEra(first, last, era);
+        });
+        candidates.sort((a, b) => Number(inEra(b)) - Number(inEra(a)));
       }
       for (const { club, name, indices, first, last } of candidates) {
         const others = clubDistractors(club, first, last, played, playedNames);
@@ -437377,50 +437430,64 @@
       return choices;
     }
 
-    function overlappingYears(left, right) {
+    function overlappingYears(left, right, era = eras.all) {
+      let fallback;
       for (const a of left) {
         for (const b of right) {
           const first = Math.max(a.first, b.first);
           const last = Math.min(a.last, b.last);
           // Two spells touching at a transfer year can belong to different parts of the season.
           if (first < last || (first === last && [a, b].some(spell => spell.first < first && last < spell.last))) {
-            return { first, last };
+            const period = { first, last };
+            if (overlapsEra(first, last, era)) return period;
+            fallback ??= period;
           }
         }
       }
+      return fallback;
     }
 
-    function makeCommonQuestion(player, level, used, previous) {
+    function makeCommonQuestion(player, eligible, used, previous, era) {
       if (!hasUniqueName(player)) return;
       const clubs = careerClubsByPlayer.get(player.id);
       const shareable = shuffle([...clubs.keys()].filter(id => jLeagueClubIds.has(id)));
       if (shareable.length < 2) return;
+      let fallback;
       for (const id of shareable) {
         const answer = clubOption(id);
         const left = shareable.filter(club => club !== id).map(clubOption);
         const members = shuffle(playersByClub.get(id));
         members.sort((a, b) => Number(previous.has(a.id)) - Number(previous.has(b.id)));
         for (const partner of members) {
-          if (partner === player || used.has(partner.id) || playerTiers.get(partner.id) > level || !hasUniqueName(partner)) continue;
+          if (partner === player || used.has(partner.id) || !eligible.has(partner.id) || !hasUniqueName(partner)) continue;
           const partnerClubs = careerClubsByPlayer.get(partner.id);
           if (left.some(option => partnerClubs.has(option.id))) continue;
-          const overlap = overlappingYears(clubs.get(id), partnerClubs.get(id));
+          const overlap = overlappingYears(clubs.get(id), partnerClubs.get(id), era);
           if (!overlap) continue;
           const right = shuffle([...partnerClubs.keys()].filter(club => !clubs.has(club) && jLeagueClubIds.has(club))).map(clubOption);
           const others = balancedChoices(left, right, answer);
-          if (others) return { kind: "common", player, partner, overlap, answer, others };
+          if (others) {
+            const question = { kind: "common", player, partner, overlap, answer, others };
+            if (overlapsEra(overlap.first, overlap.last, era)) return question;
+            fallback ??= question;
+          }
         }
       }
+      return fallback;
     }
 
-    function makeClubPairQuestion(player, level) {
+    function makeClubPairQuestion(player, eligible, era) {
       const career = careerClubsByPlayer.get(player.id);
       const clubs = shuffle([...career.keys()].filter(id => jLeagueClubIds.has(id)));
+      if (era.first) {
+        const inEra = id => career.get(id).some(({ first, last }) => overlapsEra(first, last, era));
+        clubs.sort((a, b) => Number(inEra(b)) - Number(inEra(a)));
+      }
       const answer = playerOption(player);
       function membersOf(club, other) {
         const spells = career.get(club);
         return shuffle(playersByClub.get(club)).flatMap(member => {
-          if (playerTiers.get(member.id) > level || careerClubsByPlayer.get(member.id).has(other)) return [];
+          if (!eligible.has(member.id) || careerClubsByPlayer.get(member.id).has(other)) return [];
           const distance = Math.min(...careerClubsByPlayer.get(member.id).get(club).flatMap(a =>
             spells.map(b => Math.max(a.first - b.last, b.first - a.last, 0))));
           return [{ member, rank: distance * 2 + Number(player.pos !== member.pos) }];
@@ -437471,7 +437538,8 @@
           const eraGap = Math.min(15, Math.abs(playerStartYears.get(candidate.id) - year));
           const positionGap = metric.field === 1 && player.pos !== candidate.pos ? 0.35 : 0;
           const gap = (value - count) / value;
-          const rank = level === 0 ? Math.abs(gap - 0.3) + Number(gap < 0.2) : gap;
+          const target = [0.45, 0.30, 0.18, 0][level];
+          const rank = Math.abs(gap - target) + Number(gap < target * 0.6);
           return [{ ...playerOption(candidate), value: count, rank: rank + eraGap * 0.02 + positionGap }];
         }).sort((a, b) => a.rank - b.rank);
         const names = new Set([normalizeName(answer.name)]);
@@ -437486,7 +437554,7 @@
       }
     }
 
-    function makeOrderQuestion(player, level) {
+    function makeOrderQuestion(player, level, era) {
       const clubs = [...careerClubsByPlayer.get(player.id)].flatMap(([id, spells]) => {
         // A return to the same club or an uncertain season boundary can make the order ambiguous.
         if (spells.length !== 1 || !clubInfo.has(id) || reserveClubIds.has(id)) return [];
@@ -437508,6 +437576,10 @@
         const domesticCount = triple => triple.filter(spell => jLeagueClubIds.has(spell.id)).length;
         candidates.sort((a, b) => domesticCount(b) - domesticCount(a));
       }
+      if (era.first) {
+        const matchingCount = triple => triple.filter(({ first, last }) => overlapsEra(first, last, era)).length;
+        candidates.sort((a, b) => matchingCount(b) - matchingCount(a));
+      }
       if (!candidates.length) return;
       const [a, b, c] = candidates[0];
       const option = spells => ({ id: spells.map(spell => spell.id).join("|"), name: spells.map(spell => spell.name).join(" → ") });
@@ -437523,6 +437595,7 @@
       const { kind, player, partner, metric, answer, others } = round[cursor];
       stopClock();
       stage = 1;
+      freeHintUsed = false;
       remaining = clueDuration();
       elapsed = 0;
       const name = playerNames.get(player.id);
@@ -437538,7 +437611,7 @@
       const title = byId("question-title");
       title.textContent = prompt;
       title.setAttribute("aria-label", "第" + (cursor + 1) + "問。" + prompt);
-      byId("match-difficulty").textContent = difficulties[selected] + " ／ " + quizTypes[kind];
+      byId("match-difficulty").textContent = headingTag(quizTypes[kind]);
       byId("round").replaceChildren("Q" + String(cursor + 1).padStart(2, "0"), el("span", "", " / " + ROUND_SIZE));
       byId("segments").replaceChildren(...round.map((_, i) => el("i", i < cursor ? "done" : i === cursor ? "current" : "")));
       byId("clue-controls").hidden = false;
@@ -437581,12 +437654,18 @@
       const caption = byId("career-caption");
       const hint = byId("hint-text");
       const beginner = selected === 0;
-      const startOnly = kind === "player" && !beginner && !revealAll && stage === 1;
+      const middle = selected === 1;
+      const earlyContext = beginner || middle;
+      const hintLevel = stage + Number(freeHintUsed);
+      const startOnly = kind === "player" && !earlyContext && !revealAll && hintLevel === 1;
       let hintText = "";
       const contextHint = ["common", "pair", "debut"].includes(kind);
-      const narrowing = kind === "fill" || kind === "stats" || (beginner && contextHint);
-      const hideOne = contextHint || (beginner && kind === "player");
-      const eliminated = narrowing ? stage - 1 : Number(hideOne && stage === CLUE_STAGES);
+      const narrowing = kind === "fill" || kind === "stats" || (earlyContext && (kind === "common" || kind === "debut")) ||
+        (beginner && kind === "pair");
+      let eliminated = 0;
+      if (narrowing) eliminated = hintLevel - 1;
+      else if (contextHint || (kind === "player" && earlyContext)) eliminated = Math.max(0, hintLevel - 2);
+      else if (hintLevel > CLUE_STAGES && kind === "player") eliminated = 1;
       const showCareer = kind === "player" || kind === "fill";
       caption.hidden = kind === "stats" || (!revealAll && ["common", "order", "debut"].includes(kind));
       caption.classList.toggle("question-clubs", kind === "pair");
@@ -437595,33 +437674,38 @@
         const years = overlap.first === overlap.last ? overlap.first + "年" : overlap.first + "〜" + overlap.last + "年";
         const text = "2人の在籍が重なった時期は" + years + "です。";
         caption.textContent = text;
-        if (beginner || stage >= 2) hintText = text;
+        if (earlyContext || hintLevel >= 2) hintText = text;
       } else if (kind === "order") {
         caption.textContent = "出題した3クラブの在籍年";
         if (revealAll) renderCareer(timeline, spells.map(spell => [spell.period, spell.name]));
-        hintText = hintSpells.slice(0, beginner ? stage : stage - 1)
+        hintText = hintSpells.slice(0, earlyContext ? hintLevel : hintLevel - 1)
           .map(spell => spell.name + "に在籍したのは" + spell.period + "。").join(" ");
+        if (earlyContext && hintLevel > CLUE_STAGES) eliminated = 1;
       } else if (kind === "pair") {
         caption.textContent = clubs.map(club => club.name).join(" ＋ ");
         if (revealAll) renderCareer(timeline, clubs.map((club, i) => [periods[i], club.name]));
-        if (beginner || stage >= 2) hintText = clubs.map((club, i) => club.name + "に在籍したのは" + periods[i] + "。").join(" ");
+        const visibleClubs = beginner || hintLevel >= 2 ? clubs : middle ? clubs.slice(0, 1) : [];
+        hintText = visibleClubs.map((club, i) => club.name + "に在籍したのは" + periods[i] + "。").join(" ");
       } else if (kind === "debut") {
         const text = "初出場は" + year + "年の" + division + "リーグ戦です。";
         caption.textContent = text;
         if (revealAll) renderCareer(timeline, player.career);
-        if (beginner || stage >= 2) hintText = text;
+        if (earlyContext || hintLevel >= 2) hintText = text;
       } else if (showCareer) {
-        const visible = kind === "fill" || beginner || revealAll || stage === CLUE_STAGES
-          ? player.career.length : startOnly ? 1 : Math.ceil(player.career.length / 2);
+        const fullCareer = kind === "fill" || beginner || revealAll || hintLevel >= CLUE_STAGES || (middle && hintLevel >= 2);
+        const visible = fullCareer ? player.career.length : middle ? 2 : startOnly ? 1 : Math.ceil(player.career.length / 2);
         caption.textContent = revealAll && player.careerAsOf ? "収録経歴 · " + asOf(player.careerAsOf) : "収録経歴";
         renderCareer(timeline, player.career.slice(0, visible), { blanks: indices, revealAll, startOnly });
-        if (kind === "player" && (beginner || revealAll || stage >= 2)) {
-          const showDetails = revealAll || stage >= (beginner ? 2 : CLUE_STAGES);
-          hintText = [player.pos, showDetails ? player.clue : ""].filter(Boolean).join("　");
+        if (kind === "player" && (earlyContext || revealAll || hintLevel >= 2)) {
+          const detailLevel = beginner || (middle && player.career.length <= 2) ? 2 : CLUE_STAGES;
+          const showDetails = revealAll || hintLevel >= detailLevel;
+          const caps = player.stats?.japan?.[0];
+          const national = beginner && caps >= 20 ? "日本A代表 " + caps + "試合" : "";
+          hintText = [player.pos, national, showDetails ? player.clue : ""].filter(Boolean).join("　");
         }
       }
       if (eliminated) {
-        const unit = ["stats", "pair", "player"].includes(kind) ? "人" : "クラブ";
+        const unit = kind === "order" ? "通り" : ["stats", "pair", "player"].includes(kind) ? "人" : "クラブ";
         hintText += (hintText ? " " : "") + "候補を" + (CHOICE_COUNT - eliminated) + unit + "に絞りました。";
       }
       if (revealAll && kind !== "player") hintText = "";
@@ -437636,12 +437720,16 @@
       byId("clue-stage").textContent = "正解で" + (CLUE_STAGES + 1 - stage) + "点";
       const next = byId("hint-button");
       next.disabled = stage === CLUE_STAGES;
-      next.textContent = next.disabled ? "ヒントをすべて表示済み" : "ヒントを見る";
+      next.textContent = next.disabled ? "ヒントをすべて表示済み" : allowsFreeHint() && !freeHintUsed ? "無料ヒント" : "追加ヒント";
       renderClock();
     }
 
+    function hasAutomaticHint() {
+      return round[cursor].kind === "player" && (allowsFreeHint() ? !freeHintUsed : stage < CLUE_STAGES);
+    }
+
     function renderClock() {
-      byId("clue-clock").textContent = round[cursor].kind === "player" && stage < CLUE_STAGES
+      byId("clue-clock").textContent = hasAutomaticHint()
         ? "次のヒントまで " + Math.ceil(remaining / 1000) + "秒" : "";
     }
 
@@ -437666,6 +437754,13 @@
         renderClock();
         return;
       }
+      if (allowsFreeHint()) {
+        freeHintUsed = true;
+        clearInterval(timer);
+        timer = null;
+        renderClues();
+        return;
+      }
       const duration = clueDuration();
       const passed = Math.min(CLUE_STAGES - stage, 1 + Math.floor((now - deadline) / duration));
       stage += passed;
@@ -437683,7 +437778,7 @@
       if (startedAt !== null || screen !== "match" || answers.length !== cursor ||
           document.hidden || byId("help-dialog").open || byId("leave-dialog").open) return;
       startedAt = performance.now();
-      if (round[cursor].kind === "player" && stage < CLUE_STAGES) {
+      if (hasAutomaticHint()) {
         deadline = startedAt + remaining;
         timer = setInterval(syncClock, 100);
         syncClock();
@@ -437693,10 +437788,12 @@
     function nextClue() {
       if (screen !== "match" || answers.length !== cursor || stage === CLUE_STAGES) return;
       const previousStage = stage;
+      const previousFreeHint = freeHintUsed;
       syncClock();
-      if (stage !== previousStage) return;
+      if (stage !== previousStage || freeHintUsed !== previousFreeHint) return;
       stopClock();
-      stage++;
+      if (allowsFreeHint() && !freeHintUsed) freeHintUsed = true;
+      else stage++;
       remaining = clueDuration();
       renderClues();
       resumeClock();
@@ -437810,9 +437907,9 @@
     }
 
     function showResult() {
-      lastRound.set(selected, new Set(round.flatMap(({ player, partner }) => partner ? [player.id, partner.id] : [player.id])));
+      lastRound.set(historyKey(selected, roundEra), new Set(round.flatMap(({ player, partner }) => partner ? [player.id, partner.id] : [player.id])));
       const score = answers.reduce((sum, answer) => sum + answer.points, 0);
-      byId("result-difficulty").textContent = difficulties[selected] + " ／ " + formatLabels[roundFormat];
+      byId("result-difficulty").textContent = headingTag(formatLabels[roundFormat]);
       byId("score").replaceChildren(String(score), el("span", "", " / " + MAX_SCORE + "点"));
       byId("correct-count").textContent = ROUND_SIZE + "問中" + answers.filter(answer => answer.correct).length + "問正解";
       byId("recap").replaceChildren(...round.map(({ kind, player, partner, clubs, answer, metric, year, division }, i) => {
@@ -437869,6 +437966,10 @@
       byId("quiz-format").add(new Option(label, kind));
     }
     byId("quiz-format").addEventListener("change", updateSelection);
+    for (const [key, era] of Object.entries(eras)) {
+      if (key !== "all") byId("quiz-era").add(new Option(era.name, key));
+    }
+    byId("quiz-era").addEventListener("change", updateSelection);
     setupDifficulties();
     updateSelection();
   </script>
